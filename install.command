@@ -4,8 +4,12 @@
 #
 # Параметры:
 #   --no-browser   не открывать браузер
+#   --auto-load    открыть браузер сразу с загруженным расширением (--load-extension)
 #   --go PATH      использовать конкретный go
+#   --goproxy URL  свой GOPROXY, например https://goproxy.io,direct
 #   --offline      не обращаться в интернет (нужны уже скачанные Go и модули)
+#
+# Переменные: GOPROXY_OVERRIDE, AMNEZIA_PROXY_PORT (порт локального SOCKS5).
 
 set -euo pipefail
 
@@ -14,15 +18,19 @@ PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$PROJECT_DIR/native/common.sh"
 
 OPEN_BROWSER=1
+AUTO_LOAD=0
 OFFLINE=0
 GO_FROM_ARG=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-browser) OPEN_BROWSER=0; shift ;;
+    --auto-load) AUTO_LOAD=1; shift ;;
     --offline) OFFLINE=1; shift ;;
     --go) GO_FROM_ARG="${2:-}"; shift 2 || die 'После --go нужен путь к go' ;;
     --go=*) GO_FROM_ARG="${1#--go=}"; shift ;;
-    -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --goproxy) GOPROXY_OVERRIDE="${2:-}"; [ -n "$GOPROXY_OVERRIDE" ] || die 'После --goproxy нужен адрес'; shift 2 ;;
+    --goproxy=*) GOPROXY_OVERRIDE="${1#--goproxy=}"; shift ;;
+    -h|--help) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; exit 0 ;;
     *) die "Неизвестный параметр: $1" ;;
   esac
 done
@@ -119,7 +127,15 @@ BROWSER_OPENED=0
 if [ "$OPEN_BROWSER" -eq 1 ]; then
   for app in "Google Chrome" "Chromium" "Microsoft Edge" "Brave Browser" "Vivaldi"; do
     if [ -d "/Applications/$app.app" ] || [ -d "$HOME/Applications/$app.app" ]; then
-      if open -a "$app" "chrome://extensions/" >/dev/null 2>&1; then
+      if [ "$AUTO_LOAD" -eq 1 ]; then
+        if pgrep -x "$app" >/dev/null 2>&1; then
+          warn "$app уже запущен: автозагрузка расширения не сработает, используйте «Загрузить распакованное»."
+        elif open -a "$app" --args "--load-extension=$EXTENSION_DIR" >/dev/null 2>&1; then
+          ok "Запустил $app с --load-extension."
+          BROWSER_OPENED=1
+          break
+        fi
+      elif open -a "$app" "chrome://extensions/" >/dev/null 2>&1; then
         ok "Открыл chrome://extensions в $app."
         BROWSER_OPENED=1
         break
@@ -134,6 +150,8 @@ step 7 $TOTAL_STEPS 'Готово'
 ELAPSED=$(( SECONDS - START_TIME ))
 printf '\n  Установка завершена за %s с\n\n' "$ELAPSED"
 printf '  Компонент:      %s\n' "$PROJECT_DIR/native/$HOST_BINARY_NAME"
+EXT_ID="$(extension_id "$EXTENSION_DIR/manifest.json" 2>/dev/null || true)"
+[ -n "$EXT_ID" ] && printf '  ID расширения:  %s\n' "$EXT_ID"
 printf '  Журнал:         %s\n' "$(log_path)"
 printf '\n  Последний шаг — подключить расширение в браузере:\n'
 printf '    1. Включите «Режим разработчика» на странице расширений.\n'
@@ -145,6 +163,6 @@ else
 fi
 printf '       %s\n' "$EXTENSION_DIR"
 printf '    4. Подтвердите разрешения расширения (прокси, приватность, native messaging).\n'
-printf '\n  Удалить: запустите uninstall.command из папки проекта.\n\n'
+printf '\n  Удалить: запустите uninstall.command (или ./uninstall.sh) из папки проекта.\n\n'
 log_line OK "Установка завершена за $ELAPSED с"
 exit 0

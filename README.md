@@ -48,9 +48,12 @@ Native Messaging host собирается для текущей архитек�
    Дополнительные варианты запуска:
 
    ```sh
+   bash ./install.sh                          # то же самое из терминала (обёртка)
    bash ./install.command --no-browser        # не открывать браузер
-   bash ./install.command --go /usr/local/go/bin/go   # использовать свой Go
-   GOPROXY_OVERRIDE=https://goproxy.io,direct bash ./install.command  # своё зеркало модулей
+   bash ./install.command --auto-load         # открыть браузер сразу с расширением
+   bash ./install.command --go /usr/local/go/bin/go       # использовать свой Go
+   bash ./install.command --goproxy https://goproxy.io,direct  # своё зеркало модулей
+   bash ./install.command --offline           # без обращения в интернет
    ```
 
    Если macOS не открывает файл, щёлкните по нему правой кнопкой и выберите **Открыть**. Отдельные шаги по-прежнему доступны:
@@ -142,7 +145,8 @@ bash ./native/install.sh
 - `extension/` — Manifest V3, интерфейс, локальные профили и управление прокси Chromium.
 - `native/main.go` — Native Messaging host, настройка AmneziaWG через Go-библиотеку и SOCKS5 TCP CONNECT-мост.
 - `native/process_darwin.go` — запуск и обнаружение локального процесса туннеля на macOS.
-- `install.command`, `uninstall.command` — установка и удаление в один запуск.
+- `install.command`, `uninstall.command` — установка и удаление в один запуск (двойной клик).
+- `install.sh`, `uninstall.sh` — тонкие обёртки для терминала.
 - `native/common.sh` — общие функции скриптов: журнал, загрузка Go, определение архитектуры и браузеров.
 - `native/build.sh` — сборка исполняемого файла под архитектуру текущего Mac с проверкой запуска.
 - `native/install.sh` — регистрация/удаление Native Messaging host для браузеров текущего пользователя.
@@ -195,9 +199,12 @@ The native host is built for the Mac's current architecture and registered for t
    Extra options:
 
    ```sh
+   bash ./install.sh                                   # same thing from a terminal (wrapper)
    bash ./install.command --no-browser                 # do not open a browser
+   bash ./install.command --auto-load                  # launch the browser with the extension loaded
    bash ./install.command --go /usr/local/go/bin/go    # reuse an existing Go
-   GOPROXY_OVERRIDE=https://goproxy.io,direct bash ./install.command  # custom module mirror
+   bash ./install.command --goproxy https://goproxy.io,direct  # custom module mirror
+   bash ./install.command --offline                    # do not touch the network
    ```
 
    If macOS will not open the file, right-click it and choose **Open**. The individual steps remain available:
@@ -289,7 +296,8 @@ Then reload the extension on the browser's extensions page. Profiles remain in l
 - `extension/` — Manifest V3 UI, local profile storage, and Chromium proxy control.
 - `native/main.go` — Native Messaging host, AmneziaWG setup using the Go library, and SOCKS5 TCP CONNECT bridge.
 - `native/process_darwin.go` — launches and checks the tunnel process on macOS.
-- `install.command`, `uninstall.command` — one-shot install and uninstall.
+- `install.command`, `uninstall.command` — one-shot install and uninstall (double-click).
+- `install.sh`, `uninstall.sh` — thin terminal wrappers.
 - `native/common.sh` — shared script helpers: logging, Go download, architecture and browser discovery.
 - `native/build.sh` — builds the executable for the current Mac architecture and verifies it starts.
 - `native/install.sh` — registers/unregisters the Native Messaging host for supported browsers for the current user.

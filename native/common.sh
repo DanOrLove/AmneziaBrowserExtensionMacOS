@@ -221,3 +221,16 @@ browser_profile_present() {
 port_in_use() {
   lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
 }
+
+# ID расширения Chrome: sha256 от base64-ключа из manifest.json -> первые
+# 16 байт -> каждая полубайтовая цифра в букву a..p.
+extension_id() {
+  local manifest="$1"
+  [ -f "$manifest" ] || return 1
+  local key hex
+  key="$(sed -n 's/.*"key"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" 2>/dev/null | head -n 1)"
+  [ -n "$key" ] || return 1
+  hex="$(printf '%s' "$key" | base64 -d 2>/dev/null | shasum -a 256 2>/dev/null | cut -c1-32)"
+  [ -n "$hex" ] || return 1
+  printf '%s' "$hex" | tr '0-9a-f' 'a-p'
+}
