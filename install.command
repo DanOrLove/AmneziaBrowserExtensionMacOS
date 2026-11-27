@@ -1,13 +1,39 @@
 #!/bin/bash
+# Установка Amnezia Browser VPN на macOS одним запуском.
+# Дважды нажмите файл или выполните: bash install.command
+#
+# Параметры:
+#   --no-browser   не открывать браузер
+#   --go PATH      использовать конкретный go
+#   --offline      не обращаться в интернет (нужны уже скачанные Go и модули)
+
 set -euo pipefail
 
-PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
-cd "$PROJECT_DIR"
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=./native/common.sh
+source "$PROJECT_DIR/native/common.sh"
+
+OPEN_BROWSER=1
+OFFLINE=0
+GO_FROM_ARG=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --no-browser) OPEN_BROWSER=0; shift ;;
+    --offline) OFFLINE=1; shift ;;
+    --go) GO_FROM_ARG="${2:-}"; shift 2 || die 'После --go нужен путь к go' ;;
+    --go=*) GO_FROM_ARG="${1#--go=}"; shift ;;
+    -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) die "Неизвестный параметр: $1" ;;
+  esac
+done
+
+TOTAL_STEPS=7
+START_TIME="${SECONDS:-0}"
 
 pause_before_exit() {
   local status=$?
-  if [[ -t 0 ]]; then
-    if (( status == 0 )); then
+  if [ -t 0 ]; then
+    if [ "$status" -eq 0 ]; then
       read -r -p $'\nНажмите Enter, чтобы закрыть это окно… ' _ || true
     else
       read -r -p $'\nУстановка остановилась с ошибкой. Скопируйте сообщение выше. Нажмите Enter, чтобы закрыть окно… ' _ || true
@@ -16,42 +42,109 @@ pause_before_exit() {
 }
 trap pause_before_exit EXIT
 
-if [[ "$(uname -s)" != "Darwin" ]]; then
-  echo "Этот установщик предназначен для macOS."
-  exit 1
+banner 'Amnezia Browser VPN · установка (macOS)'
+info "Папка проекта: $PROJECT_DIR"
+log_line INFO "macOS $(sw_vers -productVersion 2>/dev/null || echo '?'), $(uname -m)"
+
+# Снимаем карантин, который macOS ставит на скачанный ZIP: иначе дочерние
+# скрипты и собранный host могут не запускаться.
+if xattr -p com.apple.quarantine "$PROJECT_DIR" >/dev/null 2>&1; then
+  xattr -dr com.apple.quarantine "$PROJECT_DIR" 2>/dev/null || true
+  info 'Атрибут карантина macOS снят с папки проекта.'
 fi
 
-if ! command -v go >/dev/null 2>&1; then
-  echo "Go не найден. Установите Go 1.25 или новее с https://go.dev/dl/, затем запустите install.command снова."
-  exit 1
-fi
+# --------------------------------------------------------------- 1. Система
+step 1 $TOTAL_STEPS 'Проверка системы'
+[ "$(uname -s)" = "Darwin" ] || die 'Этот установщик предназначен для macOS. Для Windows и Linux есть отдельные репозитории.'
+ARCH="$(target_arch)"
+[ -d "$PROJECT_DIR/extension" ] || die "В папке проекта нет extension/. Распакуйте репозиторий целиком: $PROJECT_DIR"
+ok "macOS $(sw_vers -productVersion 2>/dev/null || echo ''), архитектура: $ARCH"
 
-GO_VERSION="$(go version | awk '{print $3}')"
-VERSION="${GO_VERSION#go}"
-GO_MAJOR="${VERSION%%.*}"
-GO_MINOR="${VERSION#*.}"
-GO_MINOR="${GO_MINOR%%.*}"
-if (( GO_MAJOR < 1 || (GO_MAJOR == 1 && GO_MINOR < 25) )); then
-  echo "Нужен Go 1.25 или новее; обнаружен ${GO_VERSION}."
-  exit 1
-fi
-
-echo "Go ${GO_VERSION} найден. Собираю Native Messaging host…"
-bash ./native/build.sh
-
-echo "Регистрирую Native Messaging host…"
-bash ./native/install.sh
-
-if [[ -d "/Applications/Google Chrome.app" || -d "$HOME/Applications/Google Chrome.app" ]]; then
-  echo "Открываю страницу расширений Chrome…"
-  open -a "Google Chrome" "chrome://extensions/"
+# ------------------------------------------------------------------ 2. Сеть
+step 2 $TOTAL_STEPS 'Проверка доступа в интернет'
+if [ "$OFFLINE" -eq 1 ]; then
+  warn 'Режим --offline: сеть не проверяется, Go и модули должны быть скачаны заранее.'
 else
-  echo "Откройте страницу расширений вашего браузера: chrome://extensions, edge://extensions или brave://extensions."
+  go_dev=0; proxy_ok=0
+  curl -fsS --connect-timeout 6 --max-time 12 -o /dev/null https://go.dev/dl/?mode=json 2>/dev/null && go_dev=1
+  curl -fsS --connect-timeout 6 --max-time 12 -o /dev/null https://proxy.golang.org/ 2>/dev/null && proxy_ok=1
+  if [ "$go_dev" -eq 0 ] && [ "$proxy_ok" -eq 0 ]; then
+    warn 'Нет доступа к go.dev и proxy.golang.org. Если Go и модули уже скачаны, установка продолжится.'
+  elif [ "$go_dev" -eq 0 ]; then
+    warn 'go.dev недоступен: если Go ещё не установлен, скачивание может не удаться.'
+  elif [ "$proxy_ok" -eq 0 ]; then
+    warn 'proxy.golang.org недоступен: будут использованы зеркала модулей.'
+  else
+    ok 'Интернет доступен.'
+  fi
 fi
 
-cat <<'EOF'
+# -------------------------------------------------------------------- 3. Go
+step 3 $TOTAL_STEPS 'Подготовка Go'
+GOEXE="$GO_FROM_ARG"
+if [ -z "$GOEXE" ]; then
+  GOEXE="$(find_go || true)"
+fi
+if [ -z "$GOEXE" ]; then
+  [ "$OFFLINE" -eq 1 ] && die 'Go не найден, а установлен режим --offline. Скачайте Go с https://go.dev/dl/ и повторите с --go /usr/local/go/bin/go'
+  info 'Подходящий Go не найден — скачиваю официальную сборку.'
+  GOEXE="$(install_go "$ARCH")" || die 'Не удалось установить Go.'
+fi
+GO_VERSION="$(go_version_at "$GOEXE" || true)"
+[ -n "$GO_VERSION" ] || die "Не удалось определить версию Go: $GOEXE"
+ok "Go $GO_VERSION: $GOEXE"
+setup_go_env "$GOEXE"
 
-Остался один ручной шаг Chrome: включите «Режим разработчика», нажмите
-«Загрузить распакованное расширение» и выберите папку extension в этой папке.
-Не перемещайте папку проекта после установки.
-EOF
+# ----------------------------------------------------------------- 4. Сборка
+step 4 $TOTAL_STEPS 'Сборка локального компонента'
+bash "$PROJECT_DIR/native/build.sh" --go "$GOEXE" || die 'Сборка не удалась. См. сообщение выше и журнал.'
+
+# -------------------------------------------------------------- 5. Регистрация
+step 5 $TOTAL_STEPS 'Регистрация Native Messaging'
+bash "$PROJECT_DIR/native/install.sh" || die 'Регистрация не удалась.'
+
+# ------------------------------------------------------------- 6. Расширение
+step 6 $TOTAL_STEPS 'Подключение расширения'
+EXTENSION_DIR="$PROJECT_DIR/extension"
+COPIED=0
+if [ -d "$EXTENSION_DIR" ] && have pbcopy; then
+  if printf '%s' "$EXTENSION_DIR" | pbcopy; then
+    COPIED=1
+    ok 'Путь к папке extension скопирован в буфер обмена.'
+  fi
+fi
+[ "$COPIED" -eq 0 ] && info "Путь к папке: $EXTENSION_DIR"
+
+BROWSER_OPENED=0
+if [ "$OPEN_BROWSER" -eq 1 ]; then
+  for app in "Google Chrome" "Chromium" "Microsoft Edge" "Brave Browser" "Vivaldi"; do
+    if [ -d "/Applications/$app.app" ] || [ -d "$HOME/Applications/$app.app" ]; then
+      if open -a "$app" "chrome://extensions/" >/dev/null 2>&1; then
+        ok "Открыл chrome://extensions в $app."
+        BROWSER_OPENED=1
+        break
+      fi
+    fi
+  done
+  [ "$BROWSER_OPENED" -eq 0 ] && warn 'Браузер на Chromium не найден. Установите Chrome или Edge и откройте chrome://extensions.'
+fi
+
+# ------------------------------------------------------------------ 7. Итог
+step 7 $TOTAL_STEPS 'Готово'
+ELAPSED=$(( SECONDS - START_TIME ))
+printf '\n  Установка завершена за %s с\n\n' "$ELAPSED"
+printf '  Компонент:      %s\n' "$PROJECT_DIR/native/$HOST_BINARY_NAME"
+printf '  Журнал:         %s\n' "$(log_path)"
+printf '\n  Последний шаг — подключить расширение в браузере:\n'
+printf '    1. Включите «Режим разработчика» на странице расширений.\n'
+printf '    2. Нажмите «Загрузить распакованное расширение».\n'
+if [ "$COPIED" -eq 1 ]; then
+  printf '    3. Вставьте путь из буфера обмена (Cmd+V) и выберите папку:\n'
+else
+  printf '    3. Выберите папку:\n'
+fi
+printf '       %s\n' "$EXTENSION_DIR"
+printf '    4. Подтвердите разрешения расширения (прокси, приватность, native messaging).\n'
+printf '\n  Удалить: запустите uninstall.command из папки проекта.\n\n'
+log_line OK "Установка завершена за $ELAPSED с"
+exit 0

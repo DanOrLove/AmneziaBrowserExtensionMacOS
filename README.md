@@ -22,27 +22,45 @@ A Chromium extension and local macOS Native Messaging host for using an AmneziaW
 
 ### Требования
 
-- macOS и Go 1.25 или новее.
+- macOS 11 или новее (Apple Silicon или Intel).
 - Chrome, Chromium, Microsoft Edge или Brave.
 - Конфиг AmneziaWG в формате WireGuard INI (`[Interface]`, `[Peer]`).
-- Доступ к интернету во время сборки: Go загружает все зависимости, перечисленные в `native/go.mod`, включая `github.com/amnezia-vpn/amneziawg-go/v3`.
+- Интернет при первой установке: установщик сам скачивает Go и Go-модули (около 150 МБ). Ставить Go заранее не нужно.
 
 Native Messaging host собирается для текущей архитектуры Mac и регистрируется только для текущего пользователя. Для другого macOS-пользователя установку нужно повторить из его учётной записи.
 
 ### Установка
 
 1. Скачайте ZIP этого репозитория и распакуйте его в постоянную папку. Не перемещайте и не удаляйте эту папку после установки: манифест Native Messaging хранит полный путь к программе.
-2. Дважды нажмите `install.command`. Скрипт проверит Go 1.25+, соберёт Native Messaging host, зарегистрирует его для найденных профилей Chrome/Chromium/Edge/Brave и откроет страницу расширений Chrome. При первой сборке Go скачает зависимости, поэтому нужен интернет.
+2. Дважды нажмите `install.command` — один запуск делает всё:
 
-   Если macOS не открывает файл, щёлкните по нему правой кнопкой и выберите **Открыть**. То же самое можно сделать вручную из Terminal:
+   - проверяет macOS и архитектуру (Apple Silicon или Intel);
+   - снимает атрибут карантина, который macOS ставит на скачанный ZIP;
+   - проверяет доступ в интернет;
+   - находит Go 1.25+ или скачивает официальную сборку с go.dev и сверяет её SHA-256;
+   - скачивает Go-модули (если proxy.golang.org недоступен, пробует зеркала);
+   - собирает `native/AmneziaBrowserVpnHost` и проверяет, что он запускается;
+   - регистрирует Native Messaging host в профилях Chrome, Chromium, Edge, Brave и Vivaldi;
+   - копирует путь к папке `extension` в буфер обмена и открывает страницу расширений.
+
+   Права администратора не нужны. Ход установки пишется в журнал `~/Library/Application Support/AmneziaBrowserVPN/install.log`.
+
+   Дополнительные варианты запуска:
 
    ```sh
-   cd ~/Downloads/AmneziaBrowserExtensionMacOS
+   bash ./install.command --no-browser        # не открывать браузер
+   bash ./install.command --go /usr/local/go/bin/go   # использовать свой Go
+   GOPROXY_OVERRIDE=https://goproxy.io,direct bash ./install.command  # своё зеркало модулей
+   ```
+
+   Если macOS не открывает файл, щёлкните по нему правой кнопкой и выберите **Открыть**. Отдельные шаги по-прежнему доступны:
+
+   ```sh
    bash ./native/build.sh
    bash ./native/install.sh
    ```
 
-   Если используете Edge или Brave, сначала запустите браузер хотя бы один раз, чтобы создать его профиль. Установщик регистрирует host только в профилях браузеров, найденных на этом Mac.
+   Если используете Edge, Brave или Vivaldi, сначала запустите браузер хотя бы один раз, чтобы создать его профиль. Установщик регистрирует host только в профилях браузеров, найденных на этом Mac.
 
 3. На открывшейся странице `chrome://extensions` включите **Режим разработчика**, нажмите **Загрузить распакованное расширение** и выберите папку `extension` внутри проекта.
 4. Подтвердите разрешения расширения для управления прокси, настройкой приватности браузера и Native Messaging.
@@ -75,13 +93,14 @@ bash ./native/install.sh
 
 1. Если VPN включён, нажмите **Отключить VPN** в расширении.
 2. Удалите расширение на странице расширений браузера.
-3. Из корневой папки проекта удалите регистрацию Native Messaging:
+3. Из корневой папки проекта запустите `uninstall.command` (или `bash ./uninstall.command`). Он остановит туннель, удалит манифесты Native Messaging, собранный host, скачанный Go и папку `~/Library/Application Support/AmneziaBrowserVPN`.
+
+4. Ключ `--keep-data` сохраняет журнал и рабочие файлы, `--force` отключает подтверждение:
 
    ```sh
-   bash ./native/install.sh --uninstall
+   bash ./uninstall.command --keep-data --force
    ```
 
-4. После проверки, что туннель отключён, при желании удалите `~/Library/Application Support/AmneziaBrowserVPN`. В этой папке временно хранятся рабочий конфиг с приватным ключом, PID-файл и журнал.
 5. Удалите папку проекта, если она больше не нужна.
 
 ### Устранение неполадок
@@ -94,7 +113,8 @@ bash ./native/install.sh
   ```
 
   Chrome передаёт Native Messaging host аргумент с origin расширения; устаревшая сборка могла завершаться при запуске.
-- **`TLS handshake timeout`, `i/o timeout` или ошибка загрузки модуля при сборке:** сборка не завершилась, поэтому Native Messaging host ещё не создан и запускать `install.sh` пока не нужно. Проверьте доступ к интернету и убедитесь, что прокси, VPN, межсетевой экран или фильтр DNS не блокирует Go Module Proxy. Для быстрой проверки выполните:
+- **Ошибка Go при установке или сборке:** установщик скачивает Go сам. Если это не удалось, поставьте Go с https://go.dev/dl/ и запустите `bash ./install.command --go /usr/local/go/bin/go`. Журнал: `~/Library/Application Support/AmneziaBrowserVPN/install.log`.
+- **`TLS handshake timeout`, `i/o timeout` или ошибка загрузки модуля при сборке:** сборка не завершилась, поэтому Native Messaging host ещё не создан и запускать `install.sh` пока не нужно. Проверьте доступ к интернету и убедитесь, что прокси, VPN, межсетевой экран или фильтр DNS не блокирует Go Module Proxy. При недоступности proxy.golang.org установщик сам пробует зеркала, а свой можно задать так: `GOPROXY_OVERRIDE=https://goproxy.io,direct bash ./install.command`. Для быстрой проверки выполните:
 
   ```sh
   go version
@@ -113,7 +133,7 @@ bash ./native/install.sh
 - Это ранний прототип. SOCKS5-мост передаёт TCP CONNECT; UDP-приложения и QUIC не туннелируются. Настройка расширения блокирует WebRTC UDP без прокси, но другие типы UDP-трафика не поддерживаются.
 - Успешный запуск означает, что локальный прокси слушает порт. Проверяйте соединение запросом из браузера и сравнением внешнего IP.
 - `DNS` в конфиге должен содержать IP-адреса DNS-серверов.
-- Анонимный SOCKS5 слушает только `127.0.0.1:1080`. Расширение настраивает прокси Chromium; системный прокси macOS и другие программы не перенаправляются. Локальная программа всё же может обратиться к порту, если знает о нём.
+- Анонимный SOCKS5 слушает только loopback-адрес `127.0.0.1`. Host выбирает первый свободный порт в диапазоне 1080-1089, переменная `AMNEZIA_PROXY_PORT` задаёт порт принудительно, а расширение настраивает браузер на фактический порт автоматически. Системный прокси macOS и другие программы не перенаправляются; локальная программа всё же может обратиться к порту, если знает о нём.
 - Профили в `chrome.storage.local` и временный `active.conf` содержат приватный ключ в открытом виде для вашей учётной записи macOS. Не публикуйте конфиги. Удаляйте папку данных после отключения, если больше не используете программу.
 - Используйте профиль, которым вы вправе пользоваться, и проверьте подключение на своём Mac до повседневного использования.
 
@@ -122,9 +142,19 @@ bash ./native/install.sh
 - `extension/` — Manifest V3, интерфейс, локальные профили и управление прокси Chromium.
 - `native/main.go` — Native Messaging host, настройка AmneziaWG через Go-библиотеку и SOCKS5 TCP CONNECT-мост.
 - `native/process_darwin.go` — запуск и обнаружение локального процесса туннеля на macOS.
-- `native/build.sh` — сборка исполняемого файла под архитектуру текущего Mac.
+- `install.command`, `uninstall.command` — установка и удаление в один запуск.
+- `native/common.sh` — общие функции скриптов: журнал, загрузка Go, определение архитектуры и браузеров.
+- `native/build.sh` — сборка исполняемого файла под архитектуру текущего Mac с проверкой запуска.
 - `native/install.sh` — регистрация/удаление Native Messaging host для браузеров текущего пользователя.
 - `native/THIRD_PARTY.md` — сведения об основной внешней зависимости.
+
+Проверить конфиг без запуска туннеля:
+
+```sh
+./native/AmneziaBrowserVpnHost check ~/Downloads/my.conf
+```
+
+Команда печатает адреса, DNS, MTU, параметры обфускации, пропущенные ключи и разрешённый endpoint.
 
 ## English
 
@@ -139,27 +169,45 @@ bash ./native/install.sh
 
 ### Requirements
 
-- macOS and Go 1.25 or later.
+- macOS 11 or later (Apple Silicon or Intel).
 - Chrome, Chromium, Microsoft Edge, or Brave.
 - An AmneziaWG profile in WireGuard INI format (`[Interface]`, `[Peer]`).
-- Internet access during the build so Go can download all modules listed in `native/go.mod`, including `github.com/amnezia-vpn/amneziawg-go/v3`.
+- Internet access on first install: the installer downloads Go and the Go modules itself (about 150 MB). Go does not need to be installed beforehand.
 
 The native host is built for the Mac's current architecture and registered for the current macOS user. Repeat installation from each account that needs to use the extension.
 
 ### Installation
 
 1. Download this repository's ZIP and extract it to a permanent folder. Do not move or delete the folder after installation: the Native Messaging manifest stores the executable's absolute path.
-2. Double-click `install.command`. It checks for Go 1.25+, builds the Native Messaging host, registers it for existing Chrome/Chromium/Edge/Brave profiles, and opens Chrome's extensions page. The first build downloads Go dependencies and needs internet access.
+2. Double-click `install.command` — a single run does everything:
 
-   If macOS will not open the file, right-click it and choose **Open**. You can also run the commands manually in Terminal:
+   - checks macOS and the architecture (Apple Silicon or Intel);
+   - removes the quarantine attribute macOS adds to a downloaded ZIP;
+   - checks internet access;
+   - finds Go 1.25+ or downloads the official build from go.dev and verifies its SHA-256;
+   - downloads the Go modules (falls back to mirrors when proxy.golang.org is unreachable);
+   - builds `native/AmneziaBrowserVpnHost` and verifies that it starts;
+   - registers the Native Messaging host in Chrome, Chromium, Edge, Brave, and Vivaldi profiles;
+   - copies the `extension` folder path to the clipboard and opens the extensions page.
+
+   No administrator rights are required. The installer writes a log to `~/Library/Application Support/AmneziaBrowserVPN/install.log`.
+
+   Extra options:
 
    ```sh
-   cd ~/Downloads/AmneziaBrowserExtensionMacOS
+   bash ./install.command --no-browser                 # do not open a browser
+   bash ./install.command --go /usr/local/go/bin/go    # reuse an existing Go
+   GOPROXY_OVERRIDE=https://goproxy.io,direct bash ./install.command  # custom module mirror
+   ```
+
+   If macOS will not open the file, right-click it and choose **Open**. The individual steps remain available:
+
+   ```sh
    bash ./native/build.sh
    bash ./native/install.sh
    ```
 
-   If you use Edge or Brave, launch it at least once first so its profile directory exists. The installer registers the host only for browser profiles found on this Mac.
+   If you use Edge, Brave, or Vivaldi, launch it at least once first so its profile directory exists. The installer registers the host only for browser profiles found on this Mac.
 
 3. On the opened `chrome://extensions` page, enable **Developer mode**, choose **Load unpacked**, and select the repository's `extension` folder.
 4. Approve the extension permissions for proxy control, browser privacy settings, and Native Messaging.
@@ -192,13 +240,14 @@ Then reload the extension on the browser's extensions page. Profiles remain in l
 
 1. If the VPN is connected, click **Disconnect VPN** in the extension.
 2. Remove the extension from the browser's extensions page.
-3. From the project root, remove the Native Messaging registration:
+3. From the project root, run `uninstall.command` (or `bash ./uninstall.command`). It stops the tunnel and removes the Native Messaging manifests, the built host, the downloaded Go toolchain, and `~/Library/Application Support/AmneziaBrowserVPN`.
+
+4. Use `--keep-data` to keep the log and working files and `--force` to skip the confirmation prompt:
 
    ```sh
-   bash ./native/install.sh --uninstall
+   bash ./uninstall.command --keep-data --force
    ```
 
-4. After confirming that the tunnel is stopped, optionally delete `~/Library/Application Support/AmneziaBrowserVPN`. It contains the temporary config with the private key, PID file, and log.
 5. Delete the project folder if you no longer need it.
 
 ### Troubleshooting
@@ -211,7 +260,8 @@ Then reload the extension on the browser's extensions page. Profiles remain in l
   ```
 
   Chrome passes the extension origin as an argument to the Native Messaging host; an older build may exit when it starts.
-- **`TLS handshake timeout`, `i/o timeout`, or a module download error during the build:** the build did not finish, so the Native Messaging host has not been created. Do not run `install.sh` yet. Check internet access and whether a proxy, VPN, firewall, or DNS filter blocks the Go Module Proxy. To check connectivity, run:
+- **Go error during installation or build:** the installer downloads Go automatically. If that fails, install Go from https://go.dev/dl/ and run `bash ./install.command --go /usr/local/go/bin/go`. The log is at `~/Library/Application Support/AmneziaBrowserVPN/install.log`.
+- **`TLS handshake timeout`, `i/o timeout`, or a module download error during the build:** the build did not finish, so the Native Messaging host has not been created. Do not run `install.sh` yet. Check internet access and whether a proxy, VPN, firewall, or DNS filter blocks the Go Module Proxy. The installer already retries with mirrors; a custom one can be set with `GOPROXY_OVERRIDE=https://goproxy.io,direct bash ./install.command`. To check connectivity, run:
 
   ```sh
   go version
@@ -230,7 +280,7 @@ Then reload the extension on the browser's extensions page. Profiles remain in l
 - This is an early prototype. The SOCKS5 bridge carries TCP CONNECT only; UDP applications and QUIC are not tunneled. The extension blocks WebRTC UDP that cannot use the proxy, but other UDP traffic is unsupported.
 - A successful start only confirms that the local proxy is listening. Verify connectivity with a browser request and a public-IP check.
 - The config's `DNS` setting must contain DNS server IP addresses.
-- The unauthenticated SOCKS5 proxy listens only on `127.0.0.1:1080`. The extension configures Chromium's proxy; it does not change macOS system proxy settings or redirect other applications. A local application can still connect to the port if it chooses.
+- The unauthenticated SOCKS5 proxy listens only on the loopback address `127.0.0.1`. The host picks the first free port in the 1080-1089 range (`AMNEZIA_PROXY_PORT` forces a specific port) and the extension points the browser at the actual port automatically. It does not change macOS system proxy settings or redirect other applications; a local application can still connect to the port if it chooses.
 - Profiles in `chrome.storage.local` and the temporary `active.conf` contain the private key in plaintext accessible to your macOS account. Do not publish your profiles. Remove the app data folder after disconnecting if you no longer use the application.
 - Use a profile you are authorized to use, and confirm that the connection works on your Mac before relying on it.
 
@@ -239,6 +289,16 @@ Then reload the extension on the browser's extensions page. Profiles remain in l
 - `extension/` — Manifest V3 UI, local profile storage, and Chromium proxy control.
 - `native/main.go` — Native Messaging host, AmneziaWG setup using the Go library, and SOCKS5 TCP CONNECT bridge.
 - `native/process_darwin.go` — launches and checks the tunnel process on macOS.
-- `native/build.sh` — builds the executable for the current Mac architecture.
+- `install.command`, `uninstall.command` — one-shot install and uninstall.
+- `native/common.sh` — shared script helpers: logging, Go download, architecture and browser discovery.
+- `native/build.sh` — builds the executable for the current Mac architecture and verifies it starts.
 - `native/install.sh` — registers/unregisters the Native Messaging host for supported browsers for the current user.
 - `native/THIRD_PARTY.md` — information about the main third-party dependency.
+
+Inspect a profile without starting the tunnel:
+
+```sh
+./native/AmneziaBrowserVpnHost check ~/Downloads/my.conf
+```
+
+The command prints addresses, DNS, MTU, obfuscation parameters, skipped keys, and the resolved endpoint.
