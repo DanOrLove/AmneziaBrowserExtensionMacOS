@@ -1,0 +1,97 @@
+name: Сообщение об ошибке
+description: Что-то не работает при установке, сборке или подключении
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Спасибо, что помогаете сделать проект лучше. Заполните поля ниже — без версии macOS, браузера и журналов разобраться почти невозможно.
+
+        > [!WARNING]
+        > Не прикладывайте приватные ключи, `.conf`-профили, пароли и адреса своих серверов. Журналы и фрагменты кода достаточно очистить вручную.
+
+  - type: input
+    id: macos
+    attributes:
+      label: Версия macOS и архитектура
+      description: "Яблоко → «Об этом Mac» или `sw_vers` и `uname -m`."
+      placeholder: "macOS 14.4, Apple Silicon (arm64)"
+    validations:
+      required: true
+
+  - type: input
+    id: extension_version
+    attributes:
+      label: Версия расширения
+      description: "Страница `chrome://extensions` или поле `version` в `extension/manifest.json`."
+      placeholder: "0.1.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install_method
+    attributes:
+      label: Способ установки
+      options:
+        - "install.command двойным кликом"
+        - "bash ./install.command из терминала"
+        - "Ручная сборка: native/build.sh + native/install.sh"
+        - "Другое (опишу в шагах)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Шаги воспроизведения
+      placeholder: |
+        1. Запустил bash ./install.command
+        2. Загрузил extension через «Загрузить распакованное расширение»
+        3. Импортировал профиль и нажал «Подключить»
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Ожидаемое поведение
+      placeholder: "Сайт открывается, внешний IP меняется на адрес VPN-сервера."
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Фактическое поведение
+      placeholder: "Что произошло на самом деле, текст ошибки, код выхода."
+    validations:
+      required: true
+
+  - type: input
+    id: logs_path
+    attributes:
+      label: Путь к журналам
+      description: "Установка и сборка — `install.log`, работа туннеля — `proxy.log`."
+      placeholder: "~/Library/Application Support/AmneziaBrowserVPN/proxy.log"
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs_excerpt
+    attributes:
+      label: Фрагмент журнала или вывода терминала
+      description: "Уберите из текста ключи, адреса серверов и личные данные. Блок кода — тройные обратные кавычки."
+      render: shell
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Подтверждение
+      options:
+        - label: "Я не прикладываю приватные ключи, `.conf`-профили и пароли."
+          required: true
+        - label: "Я прочитал раздел «Устранение неполадок» в README."
+          required: false

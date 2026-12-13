@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Windows 10/11 — репозиторий и issues
+    url: https://github.com/DanOrLove/AmneziaBrowserExtensionWindows/issues
+    about: Ошибки и предложения для Windows-версии.
+  - name: Linux x86_64 / arm64 — репозиторий и issues
+    url: https://github.com/DanOrLove/AmneziaBrowserExtensionLinux/issues
+    about: Ошибки и предложения для Linux-версии.
+  - name: Сообщить об уязвимости
+    url: https://github.com/DanOrLove/AmneziaBrowserExtensionMacOS/security/advisories/new
+    about: Приватно сообщить о проблеме безопасности через GitHub Security Advisories.

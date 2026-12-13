@@ -1,0 +1,47 @@
+name: Предложение функции
+description: Идея, которой не хватает в macOS-версии
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Опишите проблему, а не только решение: так проще понять, что именно нужно. Помните, что это проект с осознанными ограничениями: только TCP и никаких системных маршрутов.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Какую проблему это решает
+      description: "Что неудобно или невозможно сделать сейчас."
+      placeholder: "Приходится каждый раз вручную переключать профиль."
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Предложение
+      description: "Как вы видите решение в интерфейсе расширения, установщике или host."
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Альтернативы
+      description: "Что уже пробовали и почему это не подошло."
+    validations:
+      required: false
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Платформа
+      options:
+        - macOS 11+ (Apple Silicon)
+        - macOS 11+ (Intel)
+        - Windows 10/11
+        - Linux x86_64 / arm64
+        - Все платформы
+    validations:
+      required: true
